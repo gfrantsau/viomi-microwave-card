@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## 1.6.0
+
+- LED separator now illuminates for the first 500 ms of each second and turns off for the next 500 ms.
+- During cooking, separator flashes are synchronized with the local countdown second rather than Home Assistant polling updates.
+- In Idle, the appliance display shows the current HH:MM in the Home Assistant time zone, with seconds derived from the device clock hosting the card.
+- The selected cooking time remains visible only on the wheel while idle; after Start, the appliance display switches to the live countdown.
+- Completed cooking continues to show 00:00; offline state shows --:--.
+- Paused cooking keeps the existing full-display blinking behavior.
+
 ## 1.5.0
 
 - Initial repository publication of Viomi Microwave Card.
