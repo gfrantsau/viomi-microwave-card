@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/gfrantsau/viomi-microwave-card)](https://github.com/gfrantsau/viomi-microwave-card/releases)
 [![License](https://img.shields.io/github/license/gfrantsau/viomi-microwave-card)](LICENSE)
 
-![Viomi Microwave Card preview](images/card-preview.svg)
+![Viomi Microwave Card preview](images/Screenshot.png)
 
 A dedicated Home Assistant Lovelace card for the **Viomi VBMO01 microwave** (`viomi.microwave.v1`).
 
