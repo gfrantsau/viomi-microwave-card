@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/gfrantsau/viomi-microwave-card)](https://github.com/gfrantsau/viomi-microwave-card/releases)
 [![License](https://img.shields.io/github/license/gfrantsau/viomi-microwave-card)](LICENSE)
 
-![Viomi Microwave Card preview](images/Screenshot.png)
+![Viomi Microwave Card preview](images/card-preview.svg)
 
 A dedicated Home Assistant Lovelace card for the **Viomi VBMO01 microwave** (`viomi.microwave.v1`).
 
@@ -15,6 +15,10 @@ This card is created specifically to work with the local Home Assistant integrat
 The card reads the integration's entities at runtime, follows the integration's current mode and numeric limits, and uses the integration's buttons, selects, numbers and sensors for control. It does not communicate with the microwave directly.
 
 ## Features
+
+- Appliance display timing follows the local countdown second while cooking.
+- In Idle, the display shows the current HH:MM in the Home Assistant time zone while the card device supplies the running seconds.
+- The selected cooking target remains visible on the wheel in Idle and switches to the live countdown after Start.
 
 - Dedicated Viomi microwave appliance UI with a seven-segment style timer display.
 - Live countdown while cooking, including paused and completed states.
@@ -160,7 +164,7 @@ A successful push to `main` automatically creates a GitHub Release when the vers
 
 ## Versioning
 
-The current release is **1.5.0**.
+The current release is **1.6.0**.
 
 Keep these version sources aligned when publishing a change:
 
