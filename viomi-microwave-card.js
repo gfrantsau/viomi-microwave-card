@@ -998,3 +998,118 @@ class ViomiMicrowaveCard extends HTMLElement {
     this._place(box.querySelector('[data-col="m"]'), minute);
     this._place(this._fillSeconds(box, minute), total % 60);
     box.dataset.ready = "1";
+  }
+
+  _onWheelScroll(e) {
+    if (!e.target?.classList?.contains("wcol")) return;
+    if (Date.now() < this._wheelIgnore) return;
+    this._wheelUser = Date.now();
+    clearTimeout(this._wheelT);
+    this._wheelT = setTimeout(() => this._wheelCommit(), 160);
+  }
+
+  _onWheelPointerDown(e) {
+    const col = e.target?.closest?.(".wcol");
+    if (!col) return;
+    this._wheelHold = true;
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    this._wheelDrag = { col, y: e.clientY, top: col.scrollTop, id: e.pointerId };
+    col.style.scrollSnapType = "none";
+    col.setPointerCapture?.(e.pointerId);
+  }
+
+  _onWheelPointerMove(e) {
+    const d = this._wheelDrag;
+    if (!d || d.id !== e.pointerId) return;
+    d.col.scrollTop = d.top - (e.clientY - d.y);
+  }
+
+  _onWheelPointerUp(e) {
+    this._wheelHold = false;
+    const d = this._wheelDrag;
+    if (!d || d.id !== e.pointerId) return;
+    this._wheelDrag = null;
+    d.col.style.scrollSnapType = "";
+    d.col.scrollTo?.({ top: this._wheelIdx(d.col) * ROW, behavior: "smooth" });
+    this._wheelUser = Date.now();
+    clearTimeout(this._wheelT);
+    this._wheelT = setTimeout(() => this._wheelCommit(), 200);
+  }
+
+  _wheelCommit() {
+    const box = this.$(".wheel");
+    if (!box || box.classList.contains("off")) return;
+
+    let key = "cooking_weight";
+    let value;
+    if (box.dataset.kind === "time") {
+      key = "target_time";
+      const minuteCol = box.querySelector('[data-col="m"]');
+      const minute = this._wheelValue(minuteCol);
+      const second = this._wheelValue(box.querySelector('[data-col="s"]'));
+      if (!Number.isFinite(minute) || !Number.isFinite(second)) return;
+      const { min, max } = this._timeLimits;
+      value = Math.min(max, Math.max(min, minute * 60 + second));
+      this._place(this._fillSeconds(box, Math.floor(value / 60)), value % 60);
+    } else {
+      value = this._wheelValue(box.querySelector('[data-col="w"]'));
+    }
+
+    if (!Number.isFinite(value)) return;
+    if (Number(this._ovGet(key, this._v("number", key))) === value) return;
+    this._setNumber(key, value);
+  }
+
+  /* ---------- panel ---------- */
+
+  _powerHtml(options, current, fixed) {
+    const index = options.indexOf(current);
+    return `
+      <div class="${fixed ? "full-power" : ""}">
+        <div class="cap"><span>${T.power}</span><b>${current || "—"}</b></div>
+        <div class="seg">
+          ${options.map((o, i) => `<button class="${i <= index ? "on" : ""}" ${fixed ? "disabled" : `data-a="heat" data-v="${o}"`} title="${o}" type="button"></button>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  _panelHtml(m) {
+    if (m.mode === QUICK) {
+      const levels = m.heats.length ? m.heats : ["High"];
+      const high = levels.includes("High") ? "High" : levels[levels.length - 1];
+      return this._timeWheelHtml(m.time, !m.quickLive) + this._powerHtml(levels, high, true);
+    }
+
+    let h = "";
+    if (m.time) h += this._timeWheelHtml(m.time, false);
+    if (m.grams) h += this._weightWheelHtml(m.grams);
+    if (m.mode === "Microwave") h += this._powerHtml(m.heats, m.heat, false);
+
+    if (m.mode === "Recipe") {
+      const locked = m.active ? "locked-while-cooking" : "";
+      h += `
+        <div class="menu ${locked}">
+          ${m.menus.map((o) => `
+            <button class="${o === m.menu ? "on" : ""}" data-a="menu" data-v="${o}" type="button">
+              <span>${MENU_EMOJI[o] || "🍽️"}</span>${o}
+            </button>`).join("")}
+        </div>`;
+      h += m.param
+        ? `<div class="pills ${locked}">${m.choices.map((v) => `
+            <button class="pill ${v === m.choice ? "on" : ""}" data-a="recipe-val" data-p="${m.param}" data-v="${v}" type="button">
+              ${m.param === "target_cooking_measure" ? `${v} ${v === 1 ? "cup" : "cups"}` : `${v} ${T.g}`}
+            </button>`).join("")}</div>`
+        : `<div class="pills off">${[1, 2, 3].map(() => `<button class="pill" type="button">—</button>`).join("")}</div>`;
+    }
+    return h;
+  }
+}
+
+if (!customElements.get("viomi-microwave-card")) customElements.define("viomi-microwave-card", ViomiMicrowaveCard);
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "viomi-microwave-card",
+  name: "Viomi Microwave Card",
+  description: "Control card for the Viomi microwave (viomi_microwave integration)",
+  preview: false,
+});
