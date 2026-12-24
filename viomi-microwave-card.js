@@ -1,5 +1,5 @@
 /*!
- * Viomi Microwave Card  v1.5.0
+ * Viomi Microwave Card  v1.6.0
  * Lovelace card for the viomi_microwave integration (viomi.microwave.v1)
  * Single file, photo embedded, no dependencies.
  */
@@ -53,7 +53,7 @@ const segmentSvg = (text) => {
   const parts = [...text].map((ch) => {
     if (ch === ":") {
       const at = x - PITCH; // digit to the left of the colon
-      return `<circle cx="${at + 248}" cy="86" r="17"/><circle cx="${at + 232}" cy="190" r="17"/>`;
+      return `<g class="colon"><circle cx="${at + 248}" cy="86" r="17"/><circle cx="${at + 232}" cy="190" r="17"/></g>`;
     }
     const digit = [...(DIGITS[ch] || "")]
       .map((seg) => `<polygon points="${SEGMENTS["abcdefg".indexOf(seg)]}"/>`)
@@ -107,6 +107,7 @@ ha-card.offline .hero img{filter:grayscale(.9) brightness(.75) drop-shadow(0 16p
 .dooropen .win{opacity:.9;animation:none;background:radial-gradient(70% 70% at 50% 50%,rgba(255,247,220,.8),rgba(255,240,200,.2) 70%,transparent)}
 @keyframes glow{0%,100%{opacity:.7}50%{opacity:1}}
 .led{position:absolute;left:83.31%;top:21.65%;width:11.65%;height:4.62%;color:#f5f8ff;pointer-events:none}
+.led.colon-off .colon{visibility:hidden}
 .led svg{display:block;width:100%;height:100%;overflow:visible;fill:currentColor;stroke:currentColor;stroke-width:4;stroke-linejoin:round;filter:drop-shadow(0 0 .7px #9db8ff) drop-shadow(0 0 3px rgba(72,112,255,.95))}
 .paused .led{animation:blink 1.2s infinite}
 
@@ -227,7 +228,7 @@ class ViomiMicrowaveCard extends HTMLElement {
     this._wheelUser = 0;
     this._wheelHold = false;
     this._wheelDrag = null;
-    this._countdown = { status: null, value: null, observedAt: 0 };
+    this._countdown = null;
   }
 
   setConfig(config) {
@@ -239,7 +240,7 @@ class ViomiMicrowaveCard extends HTMLElement {
   }
 
   connectedCallback() {
-    if (this._runtime?.status === "Busy") this._startTicker();
+    if (this._built) this._renderDynamic();
     // A card built while hidden has no layout, so the wheels need re-positioning.
     if (window.ResizeObserver && !this._resize) {
       this._resize = new ResizeObserver(() => this._built && this._syncWheel(false));
@@ -733,44 +734,70 @@ class ViomiMicrowaveCard extends HTMLElement {
   }
 
   _resetCountdown() {
-    this._countdown = { status: null, value: null, observedAt: 0 };
+    this._countdown = null;
   }
 
-  _updateCountdown(status, rawLeft) {
-    const left = Number(rawLeft);
-    const value = Number.isFinite(left) ? Math.max(0, left) : 0;
-    const now = performance.now();
+  /* Keeps a local deadline so seconds tick evenly despite polling jitter.
+     It is moved only when the device value really differs (e.g. +30 sec). */
+  _syncCountdown(status, rawLeft) {
+    const value = Math.max(0, Number(rawLeft) || 0);
+    const now = Date.now();
     const c = this._countdown;
-
-    if (c.status !== status || c.value === null || value !== c.value) {
-      this._countdown = { status, value, observedAt: now };
+    if (status !== "Busy") {
+      this._countdown = null;
+    } else if (!c) {
+      this._countdown = { value, endAt: now + value * 1000 };
+    } else if (value !== c.value) {
+      c.value = value;
+      if (Math.abs((c.endAt - now) / 1000 - value) > 1.5) c.endAt = now + value * 1000;
     }
-    if (status !== "Busy") return value;
-    return Math.max(0, value - Math.max(0, (now - this._countdown.observedAt) / 1000));
   }
 
-  _startTicker() {
-    if (this._ticker) return;
-    this._ticker = window.setInterval(() => this._renderDynamic(), 250);
+  /* Wall clock of the Home Assistant time zone, 24h like the appliance. */
+  _clockText(now) {
+    const timeZone = this._hass?.config?.time_zone;
+    if (timeZone !== this._clockZone || !this._clockFormat) {
+      const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+      this._clockZone = timeZone;
+      try {
+        this._clockFormat = new Intl.DateTimeFormat("en-GB", { ...options, timeZone });
+      } catch (err) {
+        this._clockFormat = new Intl.DateTimeFormat("en-GB", options);
+      }
+    }
+    return this._clockFormat.format(now);
+  }
+
+  /* One timer, woken exactly at the next half-second boundary. */
+  _scheduleTick(delay) {
+    this._stopTicker();
+    if (!this.isConnected) return;
+    this._ticker = window.setTimeout(() => this._renderDynamic(), delay);
   }
 
   _stopTicker() {
-    if (!this._ticker) return;
-    window.clearInterval(this._ticker);
+    window.clearTimeout(this._ticker);
     this._ticker = null;
   }
 
   _renderDynamic() {
     if (!this._runtime || !this._built) return;
 
-    const { status, active, idleTime, rawLeft, offline } = this._runtime;
-    const displayLeft = active
-      ? this._updateCountdown(status, rawLeft)
-      : Math.max(0, Number(rawLeft) || 0);
-
+    const { status, active, rawLeft, offline } = this._runtime;
+    const now = Date.now();
+    let phase = now % 1000; // ms since the current second began
     let led = "00:00";
-    if (active) led = fmt(displayLeft);
-    else if (status === "Idle") led = fmt(idleTime);
+
+    if (status === "Busy" && this._countdown) {
+      // While cooking, "second" means a second of the countdown.
+      const remaining = Math.max(0, this._countdown.endAt - now);
+      phase = (1000 - (remaining % 1000)) % 1000;
+      led = fmt(Math.ceil(remaining / 1000));
+    } else if (active) {
+      led = fmt(rawLeft);
+    } else if (status === "Idle") {
+      led = this._clockText(now);
+    }
     if (offline) led = "--:--";
 
     const ledEl = this.$(".led");
@@ -779,6 +806,9 @@ class ViomiMicrowaveCard extends HTMLElement {
       ledEl.setAttribute("aria-label", led);
       ledEl.innerHTML = segmentSvg(led);
     }
+    ledEl.classList.toggle("colon-off", !offline && phase >= 500);
+
+    this._scheduleTick(500 - (phase % 500) + 5);
   }
 
   _update() {
@@ -805,11 +835,8 @@ class ViomiMicrowaveCard extends HTMLElement {
       ? this._startSync.target
       : Number.isFinite(left) ? Math.max(0, left) : 0;
 
-    let idleTime = 0;
-    if (mode === QUICK) idleTime = QUICK_DEFAULT_TIME;
-    else if (TIME_MODES.includes(mode) && Number.isFinite(target)) idleTime = target;
-
-    this._runtime = { status, active, idleTime, rawLeft: effectiveLeft, offline };
+    this._runtime = { status, active, rawLeft: effectiveLeft, offline };
+    this._syncCountdown(status, effectiveLeft);
 
     const card = this.$("ha-card");
     card.classList.remove("idle", "busy", "paused", "completed", "offline", "dooropen");
@@ -834,8 +861,6 @@ class ViomiMicrowaveCard extends HTMLElement {
     this._syncActions(status, offline, active);
     this._renderDynamic();
 
-    if (status === "Busy") this._startTicker();
-    else this._stopTicker();
   }
 
   _syncPanel(mode, active) {
@@ -972,144 +997,3 @@ class ViomiMicrowaveCard extends HTMLElement {
     }
     return col;
   }
-
-  _syncWheel(force = false) {
-    const box = this.$(".wheel");
-    if (!box) return;
-    const off = box.classList.contains("off");
-    if (!off && !force && (this._wheelHold || Date.now() - this._wheelUser < 900)) return;
-
-    if (box.dataset.kind === "weight") {
-      const raw = Number(this._ovGet("cooking_weight", this._v("number", "cooking_weight")));
-      this._place(box.querySelector('[data-col="w"]'), Number.isFinite(raw) ? raw : 0);
-      return;
-    }
-
-    const raw = off && this._mode === QUICK
-      ? QUICK_DEFAULT_TIME
-      : Number(this._ovGet("target_time", this._v("number", "target_time")));
-    if (!Number.isFinite(raw)) {
-      box.dataset.ready = "0";
-      return;
-    }
-    const { min, max } = this._timeLimits;
-    const total = Math.min(max, Math.max(min, Math.round(raw)));
-    const minute = Math.floor(total / 60);
-    this._place(box.querySelector('[data-col="m"]'), minute);
-    this._place(this._fillSeconds(box, minute), total % 60);
-    box.dataset.ready = "1";
-  }
-
-  _onWheelScroll(e) {
-    if (!e.target?.classList?.contains("wcol")) return;
-    if (Date.now() < this._wheelIgnore) return;
-    this._wheelUser = Date.now();
-    clearTimeout(this._wheelT);
-    this._wheelT = setTimeout(() => this._wheelCommit(), 160);
-  }
-
-  _onWheelPointerDown(e) {
-    const col = e.target?.closest?.(".wcol");
-    if (!col) return;
-    this._wheelHold = true;
-    if (e.pointerType !== "mouse" || e.button !== 0) return;
-    this._wheelDrag = { col, y: e.clientY, top: col.scrollTop, id: e.pointerId };
-    col.style.scrollSnapType = "none";
-    col.setPointerCapture?.(e.pointerId);
-  }
-
-  _onWheelPointerMove(e) {
-    const d = this._wheelDrag;
-    if (!d || d.id !== e.pointerId) return;
-    d.col.scrollTop = d.top - (e.clientY - d.y);
-  }
-
-  _onWheelPointerUp(e) {
-    this._wheelHold = false;
-    const d = this._wheelDrag;
-    if (!d || d.id !== e.pointerId) return;
-    this._wheelDrag = null;
-    d.col.style.scrollSnapType = "";
-    d.col.scrollTo?.({ top: this._wheelIdx(d.col) * ROW, behavior: "smooth" });
-    this._wheelUser = Date.now();
-    clearTimeout(this._wheelT);
-    this._wheelT = setTimeout(() => this._wheelCommit(), 200);
-  }
-
-  _wheelCommit() {
-    const box = this.$(".wheel");
-    if (!box || box.classList.contains("off")) return;
-
-    let key = "cooking_weight";
-    let value;
-    if (box.dataset.kind === "time") {
-      key = "target_time";
-      const minuteCol = box.querySelector('[data-col="m"]');
-      const minute = this._wheelValue(minuteCol);
-      const second = this._wheelValue(box.querySelector('[data-col="s"]'));
-      if (!Number.isFinite(minute) || !Number.isFinite(second)) return;
-      const { min, max } = this._timeLimits;
-      value = Math.min(max, Math.max(min, minute * 60 + second));
-      this._place(this._fillSeconds(box, Math.floor(value / 60)), value % 60);
-    } else {
-      value = this._wheelValue(box.querySelector('[data-col="w"]'));
-    }
-
-    if (!Number.isFinite(value)) return;
-    if (Number(this._ovGet(key, this._v("number", key))) === value) return;
-    this._setNumber(key, value);
-  }
-
-  /* ---------- panel ---------- */
-
-  _powerHtml(options, current, fixed) {
-    const index = options.indexOf(current);
-    return `
-      <div class="${fixed ? "full-power" : ""}">
-        <div class="cap"><span>${T.power}</span><b>${current || "—"}</b></div>
-        <div class="seg">
-          ${options.map((o, i) => `<button class="${i <= index ? "on" : ""}" ${fixed ? "disabled" : `data-a="heat" data-v="${o}"`} title="${o}" type="button"></button>`).join("")}
-        </div>
-      </div>`;
-  }
-
-  _panelHtml(m) {
-    if (m.mode === QUICK) {
-      const levels = m.heats.length ? m.heats : ["High"];
-      const high = levels.includes("High") ? "High" : levels[levels.length - 1];
-      return this._timeWheelHtml(m.time, !m.quickLive) + this._powerHtml(levels, high, true);
-    }
-
-    let h = "";
-    if (m.time) h += this._timeWheelHtml(m.time, false);
-    if (m.grams) h += this._weightWheelHtml(m.grams);
-    if (m.mode === "Microwave") h += this._powerHtml(m.heats, m.heat, false);
-
-    if (m.mode === "Recipe") {
-      const locked = m.active ? "locked-while-cooking" : "";
-      h += `
-        <div class="menu ${locked}">
-          ${m.menus.map((o) => `
-            <button class="${o === m.menu ? "on" : ""}" data-a="menu" data-v="${o}" type="button">
-              <span>${MENU_EMOJI[o] || "🍽️"}</span>${o}
-            </button>`).join("")}
-        </div>`;
-      h += m.param
-        ? `<div class="pills ${locked}">${m.choices.map((v) => `
-            <button class="pill ${v === m.choice ? "on" : ""}" data-a="recipe-val" data-p="${m.param}" data-v="${v}" type="button">
-              ${m.param === "target_cooking_measure" ? `${v} ${v === 1 ? "cup" : "cups"}` : `${v} ${T.g}`}
-            </button>`).join("")}</div>`
-        : `<div class="pills off">${[1, 2, 3].map(() => `<button class="pill" type="button">—</button>`).join("")}</div>`;
-    }
-    return h;
-  }
-}
-
-if (!customElements.get("viomi-microwave-card")) customElements.define("viomi-microwave-card", ViomiMicrowaveCard);
-window.customCards = window.customCards || [];
-window.customCards.push({
-  type: "viomi-microwave-card",
-  name: "Viomi Microwave Card",
-  description: "Control card for the Viomi microwave (viomi_microwave integration)",
-  preview: false,
-});
