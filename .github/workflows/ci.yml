@@ -77,3 +77,17 @@ jobs:
           gh release create "$tag" \
             --title "Viomi Microwave Card $VERSION" \
             --generate-notes
+
+      - name: Delete all branches except main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/branches?per_page=100" --jq '.[].name' |
+            while IFS= read -r branch; do
+              [[ -z "$branch" || "$branch" == "main" ]] && continue
+              echo "Deleting branch: $branch"
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}"
+            done
