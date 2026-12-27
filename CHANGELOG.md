@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## 1.6.1
+
+- Removed Android tap and focus highlight from card buttons so circular controls do not show a square focus frame.
+
 ## 1.6.0
 
 - LED separator now illuminates for the first 500 ms of each second and turns off for the next 500 ms.
