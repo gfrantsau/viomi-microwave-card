@@ -196,6 +196,20 @@ ha-card.offline .hero img{filter:grayscale(.9) brightness(.75) drop-shadow(0 16p
 .act.extend{flex:0 0 auto;padding:0 14px;font-size:13px;white-space:nowrap;background:color-mix(in srgb,var(--accent) 18%,transparent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
 .act.extend[hidden]{display:none}
 .act:disabled{opacity:.34;cursor:default;filter:saturate(.2);box-shadow:none;transform:none}
+.mode,.rb,.seg button,.menu button,.act{
+  -webkit-tap-highlight-color:transparent;
+  -webkit-appearance:none;
+  appearance:none;
+  outline:none !important;
+}
+.mode:focus,.mode:focus-visible,
+.rb:focus,.rb:focus-visible,
+.seg button:focus,.seg button:focus-visible,
+.menu button:focus,.menu button:focus-visible,
+.act:focus,.act:focus-visible{
+  outline:none !important;
+  box-shadow:none !important;
+}
 .locked-while-cooking{pointer-events:none;opacity:.45}
 .mode.on.locked-while-cooking{opacity:1}
 `;
