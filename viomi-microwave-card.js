@@ -1,5 +1,5 @@
 /*!
- * Viomi Microwave Card  v1.6.0
+ * Viomi Microwave Card  v1.6.1
  * Lovelace card for the viomi_microwave integration (viomi.microwave.v1)
  * Single file, photo embedded, no dependencies.
  */
