@@ -299,8 +299,7 @@ class ViomiMicrowaveCard extends HTMLElement {
   }
 
   _resetState() {
-    this._prefix = null;
-    this._els = null; // cached DOM references; null until built
+    this._prefix = null;    this._els = null; // cached DOM references; null until built
     this._runtime = null;
     this._overrides = {};
     this._inFlight = {}; // service calls in progress, by button
@@ -599,8 +598,7 @@ class ViomiMicrowaveCard extends HTMLElement {
         break;
 
       case "heat":
-        if (this._mode === "Microwave") this._setOption("heat_level", value);
-        break;
+        if (this._mode === "Microwave") this._setOption("heat_level", value);        break;
 
       case "menu":
         if (active) return;
@@ -899,8 +897,7 @@ class ViomiMicrowaveCard extends HTMLElement {
       model.menu = this._optimistic("menu_order", real);
       // The integration exposes exactly one of the two numbers for a recipe.
       const param = model.menu && model.menu === real
-        && ["cooking_weight", "target_cooking_measure"].find((k) => this._isAvailable("number", k));
-      if (param) {
+        && ["cooking_weight", "target_cooking_measure"].find((k) => this._isAvailable("number", k));      if (param) {
         model.param = param;
         model.choices = this._values(this._limits(param, 1, 1, 1));
         model.choice = Number(this._optimistic(param, this._value("number", param)));
@@ -1000,3 +997,199 @@ class ViomiMicrowaveCard extends HTMLElement {
       const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
       this._clockZone = timeZone;
       try {
+        this._clockFormat = new Intl.DateTimeFormat("en-GB", { ...options, timeZone });
+      } catch {
+        this._clockFormat = new Intl.DateTimeFormat("en-GB", options); // unknown time zone
+      }
+    }
+    return this._clockFormat.format(now);
+  }
+
+  /* Draws the display and re-arms one timer for the next half-second boundary. */
+  _renderDisplay() {
+    if (!this._runtime || !this._els) return;
+
+    const { status, active, left, offline } = this._runtime;
+    const now = Date.now();
+    let phase = now % 1000; // ms since the current second began
+    let text = "00:00";
+    if (status === "Busy" && this._countdown) {
+      // While cooking, "second" means a second of the countdown.
+      const remaining = Math.max(0, this._countdown.endAt - now);
+      phase = (1000 - (remaining % 1000)) % 1000;
+      text = formatTime(Math.ceil(remaining / 1000));
+    } else if (active) {
+      text = formatTime(left);
+    } else if (status === "Idle") {
+      text = this._clockText(now);
+    }
+    if (offline) text = "--:--";
+
+    const { led } = this._els;
+    if (led.dataset.text !== text) {
+      led.dataset.text = text;
+      led.setAttribute("aria-label", text);
+      led.innerHTML = segmentSvg(text);
+    }
+    // Paused and Completed already blink the whole display, so the colon stays lit.
+    const steadyColon = offline || status === "Paused" || status === "Completed";
+    led.classList.toggle("colon-off", !steadyColon && phase >= 500);
+
+    clearTimeout(this._ticker);
+    if (this.isConnected) this._ticker = setTimeout(() => this._renderDisplay(), 500 - (phase % 500) + 5);
+  }
+
+  /* ---------- scroll wheels (time: mm:ss, defrost weight: g) ---------- */
+
+  _wheelItems(values) {
+    return values.map((v) => `<div class="wi" data-value="${v}">${String(v).padStart(2, "0")}</div>`).join("");
+  }
+
+  _timeWheelHtml(limits, off) {
+    this._timeLimits = limits;
+    const minutes = this._values({ min: Math.floor(limits.min / 60), max: Math.floor(limits.max / 60), step: 1 });
+    const style = off ? ' style="scroll-snap-type:none"' : "";
+    return `<div class="wheel ${off ? "off" : ""}" data-kind="time" data-ready="0">
+      <div class="wcol" data-col="m"${style}>${this._wheelItems(minutes)}</div><span class="wu">min</span>
+      <div class="wcol" data-col="s"${style}></div><span class="wu">sec</span></div>`;
+  }
+
+  _weightWheelHtml(limits) {
+    return `<div class="wheel" data-kind="weight">
+      <div class="wcol" data-col="w">${this._wheelItems(this._values(limits))}</div><span class="wu">${T.g}</span></div>`;
+  }
+
+  _wheelIndex(column) {
+    return clamp(Math.round(column.scrollTop / ROW), 0, Math.max(0, column.children.length - 1));
+  }
+
+  _wheelValue(column) {
+    return Number(column.children[this._wheelIndex(column)]?.dataset.value);
+  }
+
+  /* Scrolls the column to the item closest to the value. */
+  _placeWheel(column, value) {
+    const values = [...column.children].map((item) => Number(item.dataset.value));
+    const index = values.reduce((best, v, i) => (Math.abs(v - value) < Math.abs(values[best] - value) ? i : best), 0);
+    if (Math.abs(column.scrollTop - index * ROW) > 1) {
+      this._wheelIgnoreUntil = Date.now() + 120; // our own scroll, not the user's
+      column.scrollTop = index * ROW;
+    }
+  }
+
+  /* The seconds range depends on the selected minute. */
+  _fillSeconds(wheel, minute) {
+    const column = wheel.querySelector('[data-col="s"]');
+    const { min, max } = this._timeLimits;
+    const from = Math.max(0, min - minute * 60);
+    const to = Math.min(59, max - minute * 60);
+    const values = range(Math.max(1, to - from + 1), from);
+    const signature = values.join(",");
+    if (column.dataset.values !== signature) {
+      this._wheelIgnoreUntil = Date.now() + 120;
+      column.dataset.values = signature;
+      column.innerHTML = this._wheelItems(values);
+    }
+    return column;
+  }
+
+  _syncWheel(force) {
+    const wheel = this._query(".wheel");
+    if (!wheel) return;
+    const off = wheel.classList.contains("off");
+    // Do not fight the user's finger.
+    if (!off && !force && (this._wheelHeld || Date.now() - this._wheelUsedAt < 900)) return;
+
+    if (wheel.dataset.kind === "weight") {
+      const grams = Number(this._optimistic("cooking_weight", this._value("number", "cooking_weight")));
+      this._placeWheel(wheel.querySelector('[data-col="w"]'), Number.isFinite(grams) ? grams : 0);
+      return;
+    }
+
+    const raw = off && this._mode === QUICK ? QUICK_DEFAULT_TIME : this._targetTime();
+    if (!Number.isFinite(raw)) {
+      wheel.dataset.ready = "0";
+      return;
+    }
+    const total = clamp(Math.round(raw), this._timeLimits.min, this._timeLimits.max);
+    const minute = Math.floor(total / 60);
+    this._placeWheel(wheel.querySelector('[data-col="m"]'), minute);
+    this._placeWheel(this._fillSeconds(wheel, minute), total % 60);
+    wheel.dataset.ready = "1";
+  }
+
+  _scheduleWheelCommit(delay) {
+    clearTimeout(this._wheelTimer);
+    this._wheelTimer = setTimeout(() => this._commitWheel(), delay);
+  }
+
+  _onWheelScroll(e) {
+    if (!e.target.classList?.contains("wcol") || Date.now() < this._wheelIgnoreUntil) return;
+    this._wheelUsedAt = Date.now();
+    this._scheduleWheelCommit(160);
+  }
+
+  _onWheelPointerDown(e) {
+    const column = e.target.closest(".wcol");
+    if (!column) return;
+    this._wheelHeld = true;
+    if (e.pointerType !== "mouse" || e.button !== 0) return; // touch scrolls natively
+    this._wheelDrag = { column, y: e.clientY, top: column.scrollTop, id: e.pointerId };
+    column.style.scrollSnapType = "none";
+    column.setPointerCapture(e.pointerId);
+  }
+
+  _onWheelPointerMove(e) {
+    const drag = this._wheelDrag;
+    if (drag?.id !== e.pointerId) return;
+    drag.column.scrollTop = drag.top - (e.clientY - drag.y);
+  }
+
+  _onWheelPointerUp(e) {
+    this._wheelHeld = false;
+    const drag = this._wheelDrag;
+    if (drag?.id !== e.pointerId) return;
+    this._wheelDrag = null;
+    drag.column.style.scrollSnapType = "";
+    drag.column.scrollTo({ top: this._wheelIndex(drag.column) * ROW, behavior: "smooth" });
+    this._wheelUsedAt = Date.now();
+    this._scheduleWheelCommit(200);
+  }
+
+  _commitWheel() {
+    const wheel = this._query(".wheel");
+    if (!wheel || wheel.classList.contains("off")) return;
+
+    const column = (name) => wheel.querySelector(`[data-col="${name}"]`);
+    let key = "cooking_weight";
+    let value;
+    if (wheel.dataset.kind === "time") {
+      key = "target_time";
+      const minute = this._wheelValue(column("m"));
+      const second = this._wheelValue(column("s"));
+      if (!Number.isFinite(minute) || !Number.isFinite(second)) return;
+      value = clamp(minute * 60 + second, this._timeLimits.min, this._timeLimits.max);
+      this._placeWheel(this._fillSeconds(wheel, Math.floor(value / 60)), value % 60);
+    } else {
+      value = this._wheelValue(column("w"));
+    }
+
+    if (!Number.isFinite(value)) return;
+    if (Number(this._optimistic(key, this._value("number", key))) === value) return;
+    this._setNumber(key, value);
+  }
+}
+
+/* ---------- registration ---------- */
+
+if (!customElements.get(TAG)) {
+  customElements.define(TAG, ViomiMicrowaveCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: TAG,
+    name: "Viomi Microwave Card",
+    description: "Control card for the Viomi microwave (viomi_microwave integration)",
+    preview: false,
+  });
+  console.info(`%c VIOMI-MICROWAVE-CARD %c v${VERSION} `, "background:#ff8f3a;color:#17120a", "background:#1d2026;color:#eef0f5");
+}
