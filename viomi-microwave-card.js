@@ -223,8 +223,6 @@ ha-card.offline .hero img{filter:grayscale(.9) brightness(.75) drop-shadow(0 16p
 /* shared button reset: must stay after the "all:unset" rules above */
 .mode,.pill,.seg button,.menu button,.act{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-appearance:none;appearance:none}
 :is(.mode,.pill,.seg button,.menu button,.act):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.mode.on:focus-visible{box-shadow:0 0 14px -5px var(--accent),0 0 0 2px var(--accent)}
-.act.primary:focus-visible{box-shadow:0 10px 26px -10px var(--accent),0 0 0 2px var(--accent)}
 
 /* states */
 .offline .panel,.offline .modes{pointer-events:none;opacity:.65}
@@ -299,7 +297,8 @@ class ViomiMicrowaveCard extends HTMLElement {
   }
 
   _resetState() {
-    this._prefix = null;    this._els = null; // cached DOM references; null until built
+    this._prefix = null;
+    this._els = null; // cached DOM references; null until built
     this._runtime = null;
     this._overrides = {};
     this._inFlight = {}; // service calls in progress, by button
@@ -598,7 +597,8 @@ class ViomiMicrowaveCard extends HTMLElement {
         break;
 
       case "heat":
-        if (this._mode === "Microwave") this._setOption("heat_level", value);        break;
+        if (this._mode === "Microwave") this._setOption("heat_level", value);
+        break;
 
       case "menu":
         if (active) return;
@@ -897,7 +897,8 @@ class ViomiMicrowaveCard extends HTMLElement {
       model.menu = this._optimistic("menu_order", real);
       // The integration exposes exactly one of the two numbers for a recipe.
       const param = model.menu && model.menu === real
-        && ["cooking_weight", "target_cooking_measure"].find((k) => this._isAvailable("number", k));      if (param) {
+        && ["cooking_weight", "target_cooking_measure"].find((k) => this._isAvailable("number", k));
+      if (param) {
         model.param = param;
         model.choices = this._values(this._limits(param, 1, 1, 1));
         model.choice = Number(this._optimistic(param, this._value("number", param)));
@@ -996,8 +997,7 @@ class ViomiMicrowaveCard extends HTMLElement {
     if (!this._clockFormat || timeZone !== this._clockZone) {
       const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
       this._clockZone = timeZone;
-      try {
-        this._clockFormat = new Intl.DateTimeFormat("en-GB", { ...options, timeZone });
+      try {        this._clockFormat = new Intl.DateTimeFormat("en-GB", { ...options, timeZone });
       } catch {
         this._clockFormat = new Intl.DateTimeFormat("en-GB", options); // unknown time zone
       }
