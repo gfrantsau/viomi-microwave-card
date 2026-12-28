@@ -1165,7 +1165,7 @@ class ViomiMicrowaveCard extends HTMLElement {
 /* ---------- registration ---------- */
 
 if (!customElements.get(TAG)) {
-  customElements.define(TAG, ViomiMicrowaveCard);
+  customElements.define("viomi-microwave-card", ViomiMicrowaveCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: TAG,
