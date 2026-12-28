@@ -164,7 +164,7 @@ A successful push to `main` automatically creates a GitHub Release when the vers
 
 ## Versioning
 
-The current release is **1.6.0**.
+The current release is **1.6.9**.
 
 Keep these version sources aligned when publishing a change:
 

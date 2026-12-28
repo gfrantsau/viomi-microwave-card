@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## 1.6.9
+
+- Selected mode glow and the Start button shadow remain visible while focused.
+- Keyboard navigation uses an accent-colored focus frame on buttons.
+- Late failures from an older mode selection cannot roll back a newer selection.
+- Service-call failures are logged to the browser console without adding a new card message.
+- Uses `aria-pressed` for mode state and `TAG` for custom-element registration.
+
 ## 1.6.1
 
 - Removed Android tap and focus highlight from card buttons so circular controls do not show a square focus frame.
