@@ -19,7 +19,7 @@ expect(packageJson.version === version, "package.json version must match version
 expect(hacs.filename === "viomi-microwave-card.js", "hacs.json filename must match the card file");
 expect(hacs.content_in_root === true, "hacs.json must keep the card in the repository root");
 expect(Boolean(header) && header.includes(`v${version}`), "card header must match version.json");
-expect(card.includes('customElements.define("viomi-microwave-card"'), "custom element registration is missing");
+expect(card.includes("customElements.define(TAG, ViomiMicrowaveCard)"), "custom element registration is missing");
 expect(readme.includes("images/Screenshot.png"), "README must include the HACS preview image");
 expect(readme.includes("viomi-microwave-local"), "README must document the paired integration");
 expect(readme.includes("Quick Start"), "README must document Quick Start");
