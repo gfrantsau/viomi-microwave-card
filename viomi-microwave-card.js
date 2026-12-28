@@ -109,7 +109,7 @@ ha-card.offline .hero img{filter:grayscale(.9) brightness(.75) drop-shadow(0 16p
 .led{position:absolute;left:83.31%;top:21.65%;width:11.65%;height:4.62%;color:#f5f8ff;pointer-events:none}
 .led.colon-off .colon{visibility:hidden}
 .led svg{display:block;width:100%;height:100%;overflow:visible;fill:currentColor;stroke:currentColor;stroke-width:4;stroke-linejoin:round;filter:drop-shadow(0 0 .7px #9db8ff) drop-shadow(0 0 3px rgba(72,112,255,.95))}
-.paused .led{animation:blink 1.2s infinite}
+.paused .led,.completed .led{animation:blink 1.2s infinite}\n .dooropen .led{animation:none}
 
 .notice{--tone:#e9edf8;flex:0 0 36px;height:36px;display:flex;align-items:center;justify-content:center;gap:12px;padding:0 24px;color:var(--tone);visibility:hidden;opacity:0;transition:opacity .25s ease,visibility .25s}
 .notice.show{visibility:visible;opacity:1}
