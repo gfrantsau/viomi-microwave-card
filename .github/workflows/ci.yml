@@ -70,8 +70,14 @@ jobs:
         run: |
           tag="v$VERSION"
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists; nothing to do."
-            exit 0
+            target=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --jq '.object.sha')
+            if [[ "$target" == "$GITHUB_SHA" ]]; then
+              echo "Release $tag already points to $GITHUB_SHA; nothing to do."
+              exit 0
+            fi
+
+            echo "Release $tag points to $target, expected $GITHUB_SHA; recreating release and tag."
+            gh release delete "$tag" --yes --cleanup-tag
           fi
 
           gh release create "$tag" \
