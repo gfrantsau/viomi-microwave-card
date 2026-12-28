@@ -1,5 +1,5 @@
 /*!
- * Viomi Microwave Card  v1.6.3
+ * Viomi Microwave Card  v1.6.4
  * Lovelace card for the viomi_microwave integration (viomi.microwave.v1)
  * Single file, photo embedded, no dependencies.
  */
@@ -233,6 +233,7 @@ class ViomiMicrowaveCard extends HTMLElement {
     this._lastReal = null;    // last cook_mode reported by the integration
     this._modeHoldUntil = 0;  // ignore integration echoes right after a tap
     this._sawCompleted = false;
+    this._completionDismissed = false;
     this._startSync = null;
     this._runtime = null;
     this._sig = "";
@@ -657,6 +658,7 @@ class ViomiMicrowaveCard extends HTMLElement {
 
       case "stop":
         this._sawCompleted = false;
+        this._completionDismissed = true;
         clearTimeout(this._wheelT);
         this._showQuickStart();
         this._ov = {};
@@ -696,6 +698,7 @@ class ViomiMicrowaveCard extends HTMLElement {
   _start() {
     const previousLeft = Number(this._v("sensor", "left_time"));
     const target = Number(this._ovGet("target_time", this._v("number", "target_time")));
+    this._completionDismissed = false;
     this._startSync = {
       previousLeft: Number.isFinite(previousLeft) ? previousLeft : null,
       target: this._mode !== QUICK && Number.isFinite(target) ? target : QUICK_DEFAULT_TIME,
@@ -741,10 +744,15 @@ class ViomiMicrowaveCard extends HTMLElement {
     if (!held) this._lastReal = real;
     else if (real === this._mode) this._lastReal = real;
 
-    if (status === "Completed") this._sawCompleted = true;
-    if (active) this._sawCompleted = false;
+    if (active) {
+      this._sawCompleted = false;
+      this._completionDismissed = false;
+    } else if (status === "Completed" && !this._completionDismissed) {
+      this._sawCompleted = true;
+    }
     if (this._sawCompleted && doorOpen) {
       this._sawCompleted = false;
+      this._completionDismissed = true;
       this._showQuickStart();
     }
   }
@@ -839,7 +847,7 @@ class ViomiMicrowaveCard extends HTMLElement {
 
     this._syncMode(status, offline, active, doorOpen);
     const mode = this._mode;
-    const completedLatched = this._sawCompleted && !doorOpen;
+    const completedLatched = this._sawCompleted && !doorOpen && !this._completionDismissed;
     const visualStatus = status === "Completed" || completedLatched ? "Completed" : status;
 
     const left = Number(this._v("sensor", "left_time"));
