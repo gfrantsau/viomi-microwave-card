@@ -1,6 +1,6 @@
 {
   "name": "viomi-microwave-card",
-  "version": "1.6.7",
+  "version": "1.6.8",
   "private": true,
   "type": "module",
   "description": "A dedicated Home Assistant Lovelace card for the Viomi Microwave local integration.",
