@@ -848,7 +848,9 @@ class ViomiMicrowaveCard extends HTMLElement {
     this._syncMode(status, offline, active, doorOpen);
     const mode = this._mode;
     const completedLatched = this._sawCompleted && !doorOpen && !this._completionDismissed;
-    const visualStatus = status === "Completed" || completedLatched ? "Completed" : status;
+    const visualStatus = (status === "Completed" && !this._completionDismissed) || completedLatched
+      ? "Completed"
+      : status;
 
     const left = Number(this._v("sensor", "left_time"));
     const target = Number(this._ovGet("target_time", this._v("number", "target_time")));
