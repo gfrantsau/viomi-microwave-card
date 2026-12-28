@@ -1,5 +1,5 @@
 /*!
- * Viomi Microwave Card  v1.6.2
+ * Viomi Microwave Card  v1.6.3
  * Lovelace card for the viomi_microwave integration (viomi.microwave.v1)
  * Single file, photo embedded, no dependencies.
  */
@@ -109,7 +109,8 @@ ha-card.offline .hero img{filter:grayscale(.9) brightness(.75) drop-shadow(0 16p
 .led{position:absolute;left:83.31%;top:21.65%;width:11.65%;height:4.62%;color:#f5f8ff;pointer-events:none}
 .led.colon-off .colon{visibility:hidden}
 .led svg{display:block;width:100%;height:100%;overflow:visible;fill:currentColor;stroke:currentColor;stroke-width:4;stroke-linejoin:round;filter:drop-shadow(0 0 .7px #9db8ff) drop-shadow(0 0 3px rgba(72,112,255,.95))}
-.paused .led,.completed .led{animation:blink 1.2s infinite}\n .dooropen .led{animation:none}
+.paused .led,.completed .led{animation:blink 1.2s infinite}
+.dooropen .led{animation:none}
 
 .notice{--tone:#e9edf8;flex:0 0 36px;height:36px;display:flex;align-items:center;justify-content:center;gap:12px;padding:0 24px;color:var(--tone);visibility:hidden;opacity:0;transition:opacity .25s ease,visibility .25s}
 .notice.show{visibility:visible;opacity:1}
@@ -655,6 +656,7 @@ class ViomiMicrowaveCard extends HTMLElement {
         break;
 
       case "stop":
+        this._sawCompleted = false;
         clearTimeout(this._wheelT);
         this._showQuickStart();
         this._ov = {};
@@ -837,6 +839,8 @@ class ViomiMicrowaveCard extends HTMLElement {
 
     this._syncMode(status, offline, active, doorOpen);
     const mode = this._mode;
+    const completedLatched = this._sawCompleted && !doorOpen;
+    const visualStatus = status === "Completed" || completedLatched ? "Completed" : status;
 
     const left = Number(this._v("sensor", "left_time"));
     const target = Number(this._ovGet("target_time", this._v("number", "target_time")));
@@ -849,17 +853,17 @@ class ViomiMicrowaveCard extends HTMLElement {
       ? this._startSync.target
       : Number.isFinite(left) ? Math.max(0, left) : 0;
 
-    this._runtime = { status, active, rawLeft: effectiveLeft, offline };
+    this._runtime = { status: visualStatus, active, rawLeft: effectiveLeft, offline };
     this._syncCountdown(status, effectiveLeft);
 
     const card = this.$("ha-card");
     card.classList.remove("idle", "busy", "paused", "completed", "offline", "dooropen");
-    card.classList.add(status.toLowerCase());
+    card.classList.add(visualStatus.toLowerCase());
     card.classList.toggle("offline", offline);
     card.classList.toggle("dooropen", doorOpen);
 
     this.$(".title").textContent = this._config.name || T.title;
-    this.$(".chip-t").textContent = offline ? "—" : status;
+    this.$(".chip-t").textContent = offline ? "—" : visualStatus;
 
     const fault = this._v("sensor", "fault");
     const faulty = fault !== undefined && !["0", "none", "no_fault", "off"].includes(String(fault).toLowerCase());
@@ -872,7 +876,7 @@ class ViomiMicrowaveCard extends HTMLElement {
     this._syncModeStrip(mode);
     this.shadowRoot.querySelectorAll(".mode").forEach((el) => el.classList.toggle("locked-while-cooking", active));
     this._syncPanel(mode, active);
-    this._syncActions(status, offline, active);
+    this._syncActions(visualStatus, offline, active || completedLatched);
     this._renderDynamic();
 
   }
