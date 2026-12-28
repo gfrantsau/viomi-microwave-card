@@ -151,8 +151,10 @@ ha-card.offline .hero img{filter:grayscale(.9) brightness(.75) drop-shadow(0 16p
 @media (prefers-reduced-motion:reduce){.notice i{animation:none}}
 
 /* mode strip */
-.modes{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:12px 20px 9px;flex:0 0 auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x;scroll-behavior:smooth}
-.modes::-webkit-scrollbar{display:none}
+.modes-viewport{position:relative;flex:0 0 59px;height:59px;overflow:hidden;contain:paint}
+.modes{height:88px;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:12px 20px 38px;flex:0 0 auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x;scroll-behavior:smooth}
+.modes::-webkit-scrollbar{width:0;height:0}
+.modes::-webkit-scrollbar-track,.modes::-webkit-scrollbar-thumb{background:transparent;border:0}
 .modes[data-dragging]{cursor:grabbing;user-select:none;scroll-behavior:auto}
 .modes[data-dragging] .mode{cursor:grabbing}
 .mode{all:unset;cursor:pointer;flex:0 0 auto;display:flex;align-items:center;gap:6px;min-height:20px;padding:9px 14px;border-radius:999px;font-size:12.5px;white-space:nowrap;
@@ -539,7 +541,7 @@ class ViomiMicrowaveCard extends HTMLElement {
           </div>
         </div>
         <div class="notice" role="status" aria-live="polite"><i></i><span></span></div>
-        <div class="modes"></div>
+        <div class="modes-viewport"><div class="modes"></div></div>
         <div class="panel"></div>
         <div class="actions">
           <button class="act primary" data-a="primary" type="button"><ha-icon icon="mdi:play"></ha-icon><span>${T.start}</span></button>
